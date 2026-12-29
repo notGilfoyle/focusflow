@@ -24,7 +24,7 @@ Settings and focus session records are stored in browser `localStorage`. FocusFl
 
 ## Requirements
 
-Use Node.js 22.12 or newer and npm. Vite 8's engine requirements are documented in the [Vite guide](https://v8.vite.dev/guide/).
+Use Node.js 24 LTS and npm. The `.nvmrc` file selects Node.js 24, and `package.json` enforces the same major version.
 
 ## Setup
 
