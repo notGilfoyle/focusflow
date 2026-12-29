@@ -28,7 +28,10 @@ export default function App() {
 
   const completeFocusSession = useCallback((session) => {
     const record = createSessionRecord(session);
-    if (record) setFocusData((current) => appendSession(current, record));
+    if (!record) return;
+    const next = appendSession(loadFocusData(), record);
+    saveFocusData(next);
+    setFocusData(next);
   }, []);
 
   const toggleFullscreen = async () => {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTimer } from '../hooks/useTimer.js';
 import { parseCountdownDuration } from '../lib/timerEngine.js';
+import { loadTimerState } from '../storage/timerStorage.js';
 import TimerControls from './TimerControls.jsx';
 
 const format = (value) => {
@@ -11,11 +12,14 @@ const format = (value) => {
 };
 
 export default function Countdown({ onComplete, onRegisterActions }) {
-  const [minutes, setMinutes] = useState('10');
-  const [seconds, setSeconds] = useState('0');
+  const [restoredState] = useState(() => loadTimerState('countdown', {
+    type: 'countdown', durationMs: 10 * 60_000, remainingMs: 10 * 60_000, running: false, deadline: null,
+  }));
+  const [minutes, setMinutes] = useState(() => String(Math.floor(restoredState.durationMs / 60_000)));
+  const [seconds, setSeconds] = useState(() => String(Math.floor((restoredState.durationMs % 60_000) / 1000)));
   const [error, setError] = useState('');
   const parsedDuration = parseCountdownDuration(minutes, seconds);
-  const timer = useTimer(parsedDuration ?? 0, 'countdown', onComplete);
+  const timer = useTimer(parsedDuration ?? 0, 'countdown', onComplete, { storageType: 'countdown', restoredState });
 
   const updateDuration = (field) => (event) => {
     const value = event.target.value;

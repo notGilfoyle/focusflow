@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTimer } from '../hooks/useTimer.js';
 import { getNextPomodoroMode } from '../lib/timerEngine.js';
+import { loadTimerState } from '../storage/timerStorage.js';
 import Icon from './Icon.jsx';
 import TimerControls from './TimerControls.jsx';
 
@@ -8,22 +9,32 @@ const modes = [{ id: 'focus', label: 'Focus' }, { id: 'short', label: 'Short bre
 const format = (value) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
 
 export default function Pomodoro({ durations, completedSessions, onFocusComplete, onComplete, onRegisterActions }) {
-  const [mode, setMode] = useState('focus');
+  const [restoredState] = useState(() => loadTimerState('pomodoro', {
+    type: 'pomodoro', durationMs: durations.focus * 60_000, remainingMs: durations.focus * 60_000,
+    running: false, deadline: null, sessionType: 'focus', cycle: completedSessions % 4, completionId: null,
+  }));
+  const [mode, setMode] = useState(restoredState.sessionType);
+  const [length, setLength] = useState(restoredState.durationMs / 1000);
+  const [cycleProgress, setCycleProgress] = useState(restoredState.cycle);
   const [announcement, setAnnouncement] = useState('');
   const transitionRef = useRef(null);
   const timerRef = useRef(null);
-  const length = durations[mode] * 60;
 
-  const complete = useCallback(() => {
+  const complete = useCallback(({ completionId } = {}) => {
     if (mode === 'focus') {
       const { mode: nextMode } = getNextPomodoroMode(mode, completedSessions);
-      onFocusComplete?.({ type: 'focus', duration: durations.focus, completedAt: new Date().toISOString() });
+      onFocusComplete?.({ type: 'focus', duration: Math.round(length / 60), completedAt: new Date().toISOString(), id: completionId });
+      const nextCycle = (cycleProgress + 1) % 4;
+      setCycleProgress(nextCycle);
       const nextLabel = nextMode === 'long' ? 'Long break' : 'Short break';
       const message = `Focus session complete. ${nextLabel} starting.`;
       onComplete?.(message);
       setMode(nextMode);
+      const nextLength = durations[nextMode] * 60;
+      setLength(nextLength);
       setAnnouncement(message);
-      timerRef.current?.reset(durations[nextMode] * 60);
+      timerRef.current?.setMetadata({ sessionType: nextMode, cycle: nextCycle, completionId: null });
+      timerRef.current?.reset(nextLength);
       transitionRef.current = window.setTimeout(() => {
         timerRef.current?.start();
         setAnnouncement(`${nextLabel} is underway.`);
@@ -34,15 +45,21 @@ export default function Pomodoro({ durations, completedSessions, onFocusComplete
     const message = `${mode === 'short' ? 'Short' : 'Long'} break complete. Focus session starting.`;
     onComplete?.(message);
     setMode('focus');
+    const nextLength = durations.focus * 60;
+    setLength(nextLength);
     setAnnouncement(message);
-    timerRef.current?.reset(durations.focus * 60);
+    timerRef.current?.setMetadata({ sessionType: 'focus', completionId: null });
+    timerRef.current?.reset(nextLength);
     transitionRef.current = window.setTimeout(() => {
       timerRef.current?.start();
       setAnnouncement('Focus session is underway.');
     }, 900);
-  }, [mode, completedSessions, onFocusComplete, onComplete, durations]);
+  }, [mode, completedSessions, cycleProgress, length, onFocusComplete, onComplete, durations]);
 
-  const timer = useTimer(length, 'countdown', complete);
+  const timer = useTimer(length, 'countdown', complete, {
+    storageType: 'pomodoro', restoredState,
+    metadata: { sessionType: mode, cycle: cycleProgress },
+  });
   timerRef.current = timer;
   const progress = useMemo(() => length ? ((length - timer.seconds) / length) * 100 : 0, [length, timer.seconds]);
   const cancelTransition = () => {
@@ -53,17 +70,21 @@ export default function Pomodoro({ durations, completedSessions, onFocusComplete
     cancelTransition();
     setAnnouncement('');
     setMode(next);
-    timer.reset(durations[next] * 60);
+    const nextLength = durations[next] * 60;
+    setLength(nextLength);
+    timer.setMetadata({ sessionType: next, completionId: null });
+    timer.reset(nextLength);
   };
   const reset = () => {
     cancelTransition();
     setAnnouncement('');
-    timer.reset(length);
+    const nextLength = durations[mode] * 60;
+    setLength(nextLength);
+    timer.reset(nextLength);
   };
 
   useEffect(() => () => cancelTransition(), []);
 
-  const cycleProgress = completedSessions % 4;
   const currentSession = cycleProgress + 1;
   const modeLabel = modes.find((item) => item.id === mode)?.label;
 

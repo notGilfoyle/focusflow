@@ -13,7 +13,7 @@ const format = (milliseconds) => {
 };
 
 export default function Stopwatch({ onRegisterActions }) {
-  const timer = useTimer(0, 'stopwatch');
+  const timer = useTimer(0, 'stopwatch', undefined, { storageType: 'stopwatch' });
   return <section className="tool-panel compact-tool" aria-labelledby="stopwatch-heading">
     <div className="panel-heading"><div><span className="eyebrow">NO RUSH, JUST RHYTHM</span><h2 id="stopwatch-heading">Find your flow.</h2></div></div>
     <div className="simple-timer-value" aria-live="off">{format(timer.milliseconds)}<span className="timer-caption">ELAPSED TIME</span></div>
